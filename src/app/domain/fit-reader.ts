@@ -1,5 +1,5 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
-import type { SessionMesg, TimeInZoneMesg } from '@garmin/fitsdk';
+import type { RecordMesg, SessionMesg, TimeInZoneMesg } from '@garmin/fitsdk';
 
 import type { FitSessionData, SessionMetrics } from './session.ts';
 
@@ -25,6 +25,34 @@ function caloriesResting(session: SessionMesg): number | null {
 
 function sweatMilliliters(session: SessionMesg): number | null {
   return finiteNumber(Reflect.get(session, '178'));
+}
+
+export type HeartRateSample = {
+  elapsed_s: number;
+  heart_rate_bpm: number;
+};
+
+function readFitMessages(data: ArrayBuffer | Uint8Array) {
+  const stream = data instanceof Uint8Array ? Stream.fromByteArray(data) : Stream.fromArrayBuffer(data);
+  const decoder = new Decoder(stream);
+
+  if (!decoder.isFIT()) {
+    throw new Error('Il file selezionato non è un file FIT.');
+  }
+  if (!decoder.checkIntegrity()) {
+    throw new Error('Il file FIT è incompleto o non supera il controllo CRC.');
+  }
+
+  const { messages, errors } = decoder.read({
+    convertDateTimesToDates: true,
+    includeUnknownData: true,
+    legacyArrayMode: false,
+  });
+  if (errors.length > 0) {
+    throw new Error(`Errore durante la lettura FIT: ${errors.map(({ message }) => message).join('; ')}`);
+  }
+
+  return messages;
 }
 
 export function mapFitSession(session: SessionMesg, sessionZoneTimes?: TimeInZoneMesg['timeInHrZone']): FitSessionData {
@@ -63,25 +91,7 @@ export function mapFitSession(session: SessionMesg, sessionZoneTimes?: TimeInZon
 }
 
 export function readFitSession(data: ArrayBuffer | Uint8Array): FitSessionData {
-  const stream = data instanceof Uint8Array ? Stream.fromByteArray(data) : Stream.fromArrayBuffer(data);
-  const decoder = new Decoder(stream);
-
-  if (!decoder.isFIT()) {
-    throw new Error('Il file selezionato non è un file FIT.');
-  }
-  if (!decoder.checkIntegrity()) {
-    throw new Error('Il file FIT è incompleto o non supera il controllo CRC.');
-  }
-
-  const { messages, errors } = decoder.read({
-    convertDateTimesToDates: true,
-    includeUnknownData: true,
-    legacyArrayMode: false,
-  });
-  if (errors.length > 0) {
-    throw new Error(`Errore durante la lettura FIT: ${errors.map(({ message }) => message).join('; ')}`);
-  }
-
+  const messages = readFitMessages(data);
   const sessions = messages.sessionMesgs ?? [];
   if (sessions.length !== 1) {
     throw new Error(`Il file FIT deve contenere una sola sessione; trovate: ${sessions.length}.`);
@@ -93,4 +103,30 @@ export function readFitSession(data: ArrayBuffer | Uint8Array): FitSessionData {
   );
 
   return mapFitSession(session, sessionZoneRecord?.timeInHrZone);
+}
+
+export function readFitHeartRateSamples(data: ArrayBuffer | Uint8Array): HeartRateSample[] {
+  const messages = readFitMessages(data);
+  const sessionStart = messages.sessionMesgs?.[0]?.startTime;
+  const records = (messages.recordMesgs ?? [])
+    .flatMap((record: RecordMesg) => {
+      if (!(record.timestamp instanceof Date) || !Number.isFinite(record.timestamp.getTime())) return [];
+      const heartRate = finiteNumber(record.heartRate);
+      if (heartRate === null || heartRate <= 0) return [];
+      return [{ timestamp: record.timestamp.getTime(), heartRate }];
+    })
+    .sort((left, right) => left.timestamp - right.timestamp);
+  const startTime =
+    sessionStart instanceof Date && Number.isFinite(sessionStart.getTime())
+      ? sessionStart.getTime()
+      : records[0]?.timestamp;
+
+  if (startTime === undefined) return [];
+
+  return records
+    .filter(({ timestamp }) => timestamp >= startTime)
+    .map(({ timestamp, heartRate }) => ({
+      elapsed_s: (timestamp - startTime) / 1000,
+      heart_rate_bpm: heartRate,
+    }));
 }

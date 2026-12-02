@@ -4,7 +4,8 @@ import { unzipSync } from 'fflate';
 
 import { environment } from '../../environments/environment';
 import type { SessionEvaluation } from '../domain/evaluate-session';
-import { readFitSession } from '../domain/fit-reader';
+import { readFitHeartRateSamples, readFitSession } from '../domain/fit-reader';
+import type { HeartRateSample } from '../domain/fit-reader';
 import type { FitSessionData, SessionGoal, SessionMetrics } from '../domain/session';
 
 type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
@@ -169,6 +170,12 @@ export class SupabaseService {
         evaluation: latestEvaluationBySession.get(session.id) ?? null,
       };
     });
+  }
+
+  async loadHeartRateSamples(fitPath: string): Promise<HeartRateSample[]> {
+    const { data, error } = await this.requireClient().storage.from('fit-files').download(fitPath);
+    if (error) throw new Error(`Impossibile leggere il file FIT della seduta: ${error.message}`);
+    return readFitHeartRateSamples(await data.arrayBuffer());
   }
 
   async syncGarmin(): Promise<SyncSummary> {

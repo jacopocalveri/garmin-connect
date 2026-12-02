@@ -261,6 +261,32 @@
         </div>
       </section>
 
+      <section class="hr-chart-panel">
+        <h2>Frequenza cardiaca durante la seduta</h2>
+        @if (loadingHeartRate()) {
+        <div class="hr-chart-state"><ion-spinner name="crescent"></ion-spinner><span>Leggo il file FIT…</span></div>
+        } @else if (heartRateError()) {
+        <p class="hr-chart-message error-message">{{ heartRateError() }}</p>
+        } @else if (heartRateChart(); as chart) {
+        <div class="hr-chart-frame">
+          <div class="hr-scale"><span>{{ chart.maximum }} bpm</span><span>{{ chart.minimum }} bpm</span></div>
+          <svg class="hr-chart" viewBox="0 0 360 150" role="img" aria-label="Frequenza cardiaca durante la seduta">
+            <line class="chart-gridline" x1="10" y1="10" x2="350" y2="10"></line>
+            <line class="chart-gridline" x1="10" y1="69" x2="350" y2="69"></line>
+            <line class="chart-gridline" x1="10" y1="128" x2="350" y2="128"></line>
+            <polyline class="heart-rate-line" [attr.points]="chart.points"></polyline>
+          </svg>
+        </div>
+        <div class="hr-chart-range"><span>Inizio</span><span>{{ formatDuration(chart.duration) }}</span></div>
+        <p class="hr-sample-count">{{ formatNumber(chart.sampleCount) }} campioni dal file FIT</p>
+        } @else {
+        <p class="chart-empty">
+          {{ session.fit_path ? 'Il file FIT non contiene una serie di frequenza cardiaca sufficiente.' : 'File FIT
+          originale non disponibile per questa seduta.' }}
+        </p>
+        }
+      </section>
+
       <p class="distance-warning">
         Distanza {{ formatNumber(session.metrics.distance_km, 2) }} km e velocità max {{
         formatNumber(session.metrics.speed_max_kmh, 1) }} km/h: non affidabili senza GPS, escluse dal voto.
@@ -282,6 +308,132 @@
         <ion-spinner name="crescent"></ion-spinner><span>Sincronizzo…</span>
         } @else { Sincronizza }
       </ion-button>
+
+      <section class="analytics-section" aria-labelledby="analytics-title">
+        <div class="analytics-heading">
+          <div>
+            <h2 id="analytics-title">Andamento</h2>
+            <p>Ultimi {{ analyticsRangeDays() }} giorni</p>
+          </div>
+          <div class="range-switch" aria-label="Intervallo dei grafici">
+            <button
+              type="button"
+              [class.active]="analyticsRangeDays() === 30"
+              [attr.aria-pressed]="analyticsRangeDays() === 30"
+              (click)="setAnalyticsRange(30)"
+            >
+              30 gg
+            </button>
+            <button
+              type="button"
+              [class.active]="analyticsRangeDays() === 90"
+              [attr.aria-pressed]="analyticsRangeDays() === 90"
+              (click)="setAnalyticsRange(90)"
+            >
+              90 gg
+            </button>
+          </div>
+        </div>
+
+        <div class="analytics-stats">
+          <article><span>SEDUTE</span><strong>{{ analyticsSessionCount() }}</strong></article>
+          <article>
+            <span>CARICO TOTALE</span>
+            <strong>{{ analyticsTotalLoad() === null ? '—' : formatNumber(analyticsTotalLoad()) }}</strong>
+          </article>
+          <article>
+            <span>VOTO MEDIO</span>
+            <strong>{{ analyticsAverageScore() === null ? '—' : formatNumber(analyticsAverageScore(), 1) }}</strong>
+          </article>
+        </div>
+
+        <div class="insight-card">
+          <span>PANORAMICA ULTIMI 7 GIORNI</span>
+          <p>{{ trainingInsight() }}</p>
+        </div>
+
+        <section class="chart-card" aria-labelledby="weekly-load-title">
+          <div class="chart-heading">
+            <h3 id="weekly-load-title">Carico settimanale</h3>
+            <span>Garmin</span>
+          </div>
+          @if (analyticsTotalLoad() === null) {
+          <p class="chart-empty">Non ci sono ancora dati di carico nel periodo.</p>
+          } @else {
+          <svg class="analytics-chart" viewBox="0 0 360 162" role="img" aria-label="Carico Garmin per settimana">
+            <line class="chart-gridline" x1="20" y1="26" x2="340" y2="26"></line>
+            <line class="chart-gridline" x1="20" y1="79" x2="340" y2="79"></line>
+            <line class="chart-gridline" x1="20" y1="132" x2="340" y2="132"></line>
+            @for (bar of weeklyLoadBars(); track bar.key) {
+            <rect
+              class="load-bar"
+              [attr.x]="bar.x"
+              [attr.y]="bar.y"
+              [attr.width]="bar.width"
+              [attr.height]="bar.height"
+              rx="4"
+            ></rect>
+            @if (bar.label) {
+            <text class="chart-label" [attr.x]="bar.x + bar.width / 2" y="154" text-anchor="middle">
+              {{ bar.label }}
+            </text>
+            } }
+          </svg>
+          }
+        </section>
+
+        <section class="chart-card" aria-labelledby="score-trend-title">
+          <div class="chart-heading">
+            <h3 id="score-trend-title">Andamento dei voti</h3>
+            <span>solo sedute valutate</span>
+          </div>
+          @if (scoreTrend(); as trend) {
+          <svg class="analytics-chart" viewBox="0 0 360 150" role="img" aria-label="Voti delle sedute nel periodo">
+            <line class="chart-gridline" x1="20" y1="20" x2="340" y2="20"></line>
+            <line class="chart-gridline" x1="20" y1="76" x2="340" y2="76"></line>
+            <line class="chart-gridline" x1="20" y1="132" x2="340" y2="132"></line>
+            <polyline class="score-line" [attr.points]="trend.points"></polyline>
+            @for (dot of trend.dots; track dot.key) {
+            <circle class="score-dot" [attr.cx]="dot.x" [attr.cy]="dot.y" r="4">
+              <title>{{ dot.score }}/10</title>
+            </circle>
+            }
+          </svg>
+          <div class="chart-date-range"><span>{{ trend.startLabel }}</span><span>{{ trend.endLabel }}</span></div>
+          } @else {
+          <p class="chart-empty">I voti appariranno qui dopo aver valutato le sedute.</p>
+          }
+        </section>
+
+        <section class="chart-card zones-chart-card" aria-labelledby="zone-trend-title">
+          <div class="chart-heading">
+            <h3 id="zone-trend-title">Distribuzione nelle zone</h3>
+            <span>tempo totale</span>
+          </div>
+          @if (zoneDistribution().hasData) {
+          <div class="zone-stack" role="img" aria-label="Distribuzione del tempo nelle zone cardiache">
+            @for (zone of zoneDistribution().zones; track zone.key) {
+            <span
+              [class]="'zone-segment ' + zone.className"
+              [style.width.%]="zone.percentage"
+              [attr.title]="zone.label + ': ' + formatDuration(zone.seconds)"
+            ></span>
+            }
+          </div>
+          <div class="zone-legend">
+            @for (zone of zoneDistribution().zones; track zone.key) {
+            <div class="zone-legend-row">
+              <span class="zone-legend-name"> <i [class]="'zone-dot ' + zone.className"></i>{{ zone.label }} </span>
+              <span>{{ formatNumber(zone.percentage, 1) }}%</span>
+              <strong>{{ formatDuration(zone.seconds) }}</strong>
+            </div>
+            }
+          </div>
+          } @else {
+          <p class="chart-empty">Le zone cardiache non sono disponibili nel periodo.</p>
+          }
+        </section>
+      </section>
 
       <h2 class="section-title">Da completare</h2>
       @if (loadingSessions()) {

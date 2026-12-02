@@ -17,6 +17,7 @@ import type { User } from '@supabase/supabase-js';
 
 import { evaluateSession } from '../domain/evaluate-session';
 import type { SessionEvaluation } from '../domain/evaluate-session';
+import type { HeartRateSample } from '../domain/fit-reader';
 import { SESSION_GOALS } from '../domain/session';
 import type { SessionGoal } from '../domain/session';
 import { SupabaseService } from '../services/supabase.service';
@@ -26,6 +27,7 @@ type SessionTab = 'pending' | 'history';
 type Operation = 'auth' | 'sync' | 'upload' | 'save' | null;
 type CriterionKey = 'te_aerobic' | 'zones2_and_3_percent' | 'below_zone2_percent';
 type CriterionValue = 'value' | 'points';
+type AnalyticsRange = 30 | 90;
 
 type CalendarDay = {
   key: string;
@@ -36,12 +38,52 @@ type CalendarDay = {
   activityCount: number;
 };
 
+type WeeklyLoadBar = {
+  key: string;
+  label: string;
+  value: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+type ScoreDot = {
+  x: number;
+  y: number;
+  score: number;
+  key: string;
+};
+
+type ZoneTotal = {
+  label: string;
+  key: 'below_zone1_s' | 'zone1_s' | 'zone2_s' | 'zone3_s' | 'zone4_s' | 'zone5_s';
+  className: string;
+  seconds: number;
+  percentage: number;
+};
+
+const HEART_RATE_ZONES = [
+  { label: 'Sotto Z1', key: 'below_zone1_s', className: 'zone-below' },
+  { label: 'Zona 1', key: 'zone1_s', className: 'zone1' },
+  { label: 'Zona 2', key: 'zone2_s', className: 'zone2' },
+  { label: 'Zona 3', key: 'zone3_s', className: 'zone3' },
+  { label: 'Zona 4', key: 'zone4_s', className: 'zone4' },
+  { label: 'Zona 5', key: 'zone5_s', className: 'zone5' },
+] as const;
+
 const calendarKey = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 const calendarDateFromKey = (key: string): Date => {
   const [year, month, day] = key.split('-').map(Number);
   return new Date(year, month - 1, day, 12);
+};
+
+const weekStartKey = (key: string): string => {
+  const date = calendarDateFromKey(key);
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  return calendarKey(date);
 };
 
 const localDateKey = (value: string | Date): string => {
@@ -80,10 +122,14 @@ export class HomePage implements OnDestroy {
   readonly authReady = signal(false);
   readonly sessions = signal<SessionView[]>([]);
   readonly selectedTab = signal<SessionTab>('pending');
+  readonly analyticsRangeDays = signal<AnalyticsRange>(30);
   readonly calendarMonth = signal(calendarDateFromKey(todayKey));
   readonly selectedCalendarDate = signal(todayKey);
   readonly editingSessionId = signal<string | null>(null);
   readonly detailsSessionId = signal<string | null>(null);
+  readonly heartRateSamples = signal<HeartRateSample[]>([]);
+  readonly loadingHeartRate = signal(false);
+  readonly heartRateError = signal('');
   readonly activeSession = computed(() => {
     const activeId = this.editingSessionId() ?? this.detailsSessionId();
     return this.sessions().find((session) => session.id === activeId) ?? null;
@@ -159,6 +205,173 @@ export class HomePage implements OnDestroy {
     if (scores.length === 0) return null;
     return Math.round((scores.reduce((total, score) => total + score, 0) / scores.length) * 10) / 10;
   });
+  readonly analysisSessions = computed(() => {
+    const cutoff = Date.now() - this.analyticsRangeDays() * 24 * 60 * 60 * 1000;
+    return this.sessions().filter((session) => new Date(session.started_at).getTime() >= cutoff);
+  });
+  readonly analyticsSessionCount = computed(() => this.analysisSessions().length);
+  readonly analyticsTotalLoad = computed(() => {
+    const loads = this.analysisSessions()
+      .map((session) => session.metrics.load)
+      .filter((load): load is number => load !== null);
+    return loads.length === 0 ? null : loads.reduce((total, load) => total + load, 0);
+  });
+  readonly analyticsAverageScore = computed(() => {
+    const scores = this.analysisSessions()
+      .map((session) => session.evaluation?.score)
+      .filter((score): score is number => score !== null && score !== undefined);
+    if (scores.length === 0) return null;
+    return Math.round((scores.reduce((total, score) => total + score, 0) / scores.length) * 10) / 10;
+  });
+  readonly trainingInsight = computed(() => {
+    const now = Date.now();
+    const week = 7 * 24 * 60 * 60 * 1000;
+    const recentSessions = this.sessions().filter((session) => {
+      const startedAt = new Date(session.started_at).getTime();
+      return startedAt >= now - week && startedAt <= now;
+    });
+    const previousSessions = this.sessions().filter((session) => {
+      const startedAt = new Date(session.started_at).getTime();
+      return startedAt >= now - week * 2 && startedAt < now - week;
+    });
+    if (recentSessions.length === 0) return 'Nessun allenamento registrato negli ultimi 7 giorni.';
+
+    const recentLoads = recentSessions
+      .map((session) => session.metrics.load)
+      .filter((load): load is number => load !== null);
+    if (recentLoads.length === 0) {
+      return `${recentSessions.length} ${recentSessions.length === 1 ? 'seduta' : 'sedute'} negli ultimi 7 giorni; carico non disponibile.`;
+    }
+
+    const recentLoad = recentLoads.reduce((total, load) => total + load, 0);
+    const previousLoads = previousSessions
+      .map((session) => session.metrics.load)
+      .filter((load): load is number => load !== null);
+    const loadLabel = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 }).format(recentLoad);
+    if (previousLoads.length === 0) {
+      return `${recentSessions.length} ${recentSessions.length === 1 ? 'seduta' : 'sedute'} negli ultimi 7 giorni, carico totale ${loadLabel}. Confronto con la settimana precedente non disponibile.`;
+    }
+
+    const previousLoad = previousLoads.reduce((total, load) => total + load, 0);
+    if (previousLoad === 0) {
+      return `${recentSessions.length} ${recentSessions.length === 1 ? 'seduta' : 'sedute'} negli ultimi 7 giorni, carico totale ${loadLabel}. La settimana precedente non ha carico registrato.`;
+    }
+
+    const change = Math.round(((recentLoad - previousLoad) / previousLoad) * 100);
+    const trend =
+      change > 0 ? `in aumento del ${change}%` : change < 0 ? `in diminuzione del ${Math.abs(change)}%` : 'in linea';
+    return `${recentSessions.length} ${recentSessions.length === 1 ? 'seduta' : 'sedute'} negli ultimi 7 giorni, carico totale ${loadLabel}: ${trend} rispetto ai 7 giorni precedenti.`;
+  });
+  readonly weeklyLoadBars = computed(() => {
+    const weekCount = Math.ceil(this.analyticsRangeDays() / 7);
+    const thisWeek = calendarDateFromKey(weekStartKey(todayKey));
+    const weeks = Array.from({ length: weekCount }, (_, index) => {
+      const offset = weekCount - index - 1;
+      const date = new Date(thisWeek.getFullYear(), thisWeek.getMonth(), thisWeek.getDate() - offset * 7, 12);
+      return calendarKey(date);
+    });
+    const loadByWeek = new Map(weeks.map((week) => [week, 0]));
+
+    for (const session of this.analysisSessions()) {
+      const week = weekStartKey(localDateKey(session.started_at));
+      const currentLoad = loadByWeek.get(week);
+      if (currentLoad !== undefined && session.metrics.load !== null) {
+        loadByWeek.set(week, currentLoad + session.metrics.load);
+      }
+    }
+
+    const maximum = Math.max(0, ...loadByWeek.values());
+    const slot = 320 / weekCount;
+    return weeks.map((key, index): WeeklyLoadBar => {
+      const value = loadByWeek.get(key) ?? 0;
+      const width = Math.min(22, slot * 0.56);
+      const height = maximum > 0 && value > 0 ? Math.max(3, (value / maximum) * 106) : 0;
+      const shouldShowLabel = weekCount <= 6 || index % 2 === 0 || index === weekCount - 1;
+      return {
+        key,
+        label: shouldShowLabel ? this.formatMonthDay(key) : '',
+        value,
+        x: 20 + index * slot + (slot - width) / 2,
+        y: 132 - height,
+        width,
+        height,
+      };
+    });
+  });
+  readonly scoreTrend = computed(() => {
+    const scores = this.analysisSessions()
+      .map((session) => ({ session, score: session.evaluation?.score }))
+      .filter(
+        (entry): entry is { session: SessionView; score: number } => entry.score !== null && entry.score !== undefined,
+      )
+      .sort((left, right) => left.session.started_at.localeCompare(right.session.started_at));
+    if (scores.length === 0) return null;
+
+    const dots = scores.map(({ session, score }, index): ScoreDot => ({
+      key: session.id,
+      score,
+      x: scores.length === 1 ? 180 : 20 + (index / (scores.length - 1)) * 320,
+      y: 132 - (score / 10) * 112,
+    }));
+
+    return {
+      dots,
+      points: dots.map(({ x, y }) => `${x},${y}`).join(' '),
+      startLabel: this.formatCompactDate(scores[0].session.started_at),
+      endLabel: this.formatCompactDate(scores[scores.length - 1].session.started_at),
+    };
+  });
+  readonly zoneDistribution = computed(() => {
+    let hasData = false;
+    const zones = HEART_RATE_ZONES.map((zone) => {
+      const seconds = this.analysisSessions().reduce((total, session) => {
+        const zoneSeconds = session.metrics[zone.key];
+        if (zoneSeconds === null) return total;
+        hasData = true;
+        return total + zoneSeconds;
+      }, 0);
+      return { ...zone, seconds };
+    });
+    const totalSeconds = zones.reduce((total, zone) => total + zone.seconds, 0);
+
+    return {
+      hasData,
+      zones: zones.map((zone): ZoneTotal => ({
+        ...zone,
+        percentage: totalSeconds === 0 ? 0 : (zone.seconds / totalSeconds) * 100,
+      })),
+    };
+  });
+  readonly heartRateChart = computed(() => {
+    const samples = this.heartRateSamples();
+    if (samples.length < 2) return null;
+    const sessionDuration = this.activeSession()?.metrics.duration_s;
+    const duration = Math.max(sessionDuration ?? 0, samples[samples.length - 1].elapsed_s);
+    if (duration <= 0) return null;
+
+    const sampleStep = Math.max(1, Math.ceil(samples.length / 300));
+    const sampled = samples.filter((_, index) => index % sampleStep === 0);
+    if (sampled[sampled.length - 1] !== samples[samples.length - 1]) {
+      sampled.push(samples[samples.length - 1]);
+    }
+
+    let minimum = Math.floor(Math.min(...sampled.map((sample) => sample.heart_rate_bpm)) / 5) * 5;
+    let maximum = Math.ceil(Math.max(...sampled.map((sample) => sample.heart_rate_bpm)) / 5) * 5;
+    if (minimum === maximum) {
+      minimum = Math.max(0, minimum - 5);
+      maximum += 5;
+    }
+
+    const points = sampled
+      .map((sample) => {
+        const x = 10 + (Math.min(sample.elapsed_s, duration) / duration) * 340;
+        const y = 10 + ((maximum - sample.heart_rate_bpm) / (maximum - minimum)) * 118;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' ');
+
+    return { points, minimum, maximum, duration, sampleCount: samples.length };
+  });
   readonly goals = SESSION_GOALS;
   readonly rpeOptions = Array.from({ length: 10 }, (_, index) => index + 1);
   readonly isSupabaseConfigured: boolean;
@@ -170,6 +383,7 @@ export class HomePage implements OnDestroy {
   private readonly client: SupabaseService['client'];
   private authSubscription: { unsubscribe: () => void } | null = null;
   private activeUserId: string | null = null;
+  private heartRateRequestId = 0;
 
   constructor() {
     this.client = this.supabase.client;
@@ -279,7 +493,7 @@ export class HomePage implements OnDestroy {
 
   openEvaluation(session: SessionView): void {
     this.errorMessage.set('');
-    this.detailsSessionId.set(null);
+    this.closeDetails();
     this.editingSessionId.set(session.id);
     this.goalDraft.set(session.goal);
     this.rpeDraft.set(session.rpe);
@@ -313,13 +527,17 @@ export class HomePage implements OnDestroy {
   setTab(value: unknown): void {
     if (value === 'pending' || value === 'history') {
       this.selectedTab.set(value);
-      this.detailsSessionId.set(null);
+      this.closeDetails();
       if (value === 'history' && this.selectedDaySessions().length === 0) {
         const latestSession = this.sessions().find((session) => session.status === 'completed');
         if (latestSession) this.selectCalendarDay(localDateKey(latestSession.started_at));
       }
     }
     this.editingSessionId.set(null);
+  }
+
+  setAnalyticsRange(value: unknown): void {
+    if (value === 30 || value === 90) this.analyticsRangeDays.set(value);
   }
 
   changeCalendarMonth(offset: number): void {
@@ -360,11 +578,23 @@ export class HomePage implements OnDestroy {
   }
 
   toggleDetails(sessionId: string): void {
-    this.detailsSessionId.set(this.detailsSessionId() === sessionId ? null : sessionId);
+    if (this.detailsSessionId() === sessionId) {
+      this.closeDetails();
+      return;
+    }
+
+    const session = this.sessions().find((item) => item.id === sessionId);
+    this.closeDetails();
+    this.detailsSessionId.set(sessionId);
+    if (session) void this.loadHeartRate(session);
   }
 
   closeDetails(): void {
+    this.heartRateRequestId += 1;
     this.detailsSessionId.set(null);
+    this.heartRateSamples.set([]);
+    this.heartRateError.set('');
+    this.loadingHeartRate.set(false);
   }
 
   formatCompactDate(value: string): string {
@@ -382,6 +612,14 @@ export class HomePage implements OnDestroy {
       minute: '2-digit',
       timeZone: 'Europe/Rome',
     }).format(new Date(value));
+  }
+
+  formatMonthDay(key: string): string {
+    return new Intl.DateTimeFormat('it-IT', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'Europe/Rome',
+    }).format(calendarDateFromKey(key));
   }
 
   breakdownMetric(session: SessionView, criterion: CriterionKey, value: CriterionValue): number | null {
@@ -481,6 +719,7 @@ export class HomePage implements OnDestroy {
     this.user.set(user);
     this.sessions.set([]);
     this.editingSessionId.set(null);
+    this.closeDetails();
     if (userId) void this.loadSessions(userId);
   }
 
@@ -509,6 +748,23 @@ export class HomePage implements OnDestroy {
         metrics: session.metrics,
       }),
     );
+  }
+
+  private async loadHeartRate(session: SessionView): Promise<void> {
+    if (!session.fit_path) return;
+    const requestId = ++this.heartRateRequestId;
+    this.loadingHeartRate.set(true);
+
+    try {
+      const samples = await this.supabase.loadHeartRateSamples(session.fit_path);
+      if (requestId === this.heartRateRequestId) this.heartRateSamples.set(samples);
+    } catch (error) {
+      if (requestId === this.heartRateRequestId) {
+        this.heartRateError.set(this.messageFor(error, 'Impossibile leggere i dati cardiaci del file FIT.'));
+      }
+    } finally {
+      if (requestId === this.heartRateRequestId) this.loadingHeartRate.set(false);
+    }
   }
 
   private messageFor(error: unknown, fallback: string): string {
