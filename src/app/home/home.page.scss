@@ -1214,6 +1214,202 @@ ion-card.pending-card ion-card-content {
   }
 }
 
+@media (min-width: 960px) {
+  .app-shell {
+    width: min(calc(100% - 80px), 1480px);
+  }
+
+  .home-screen {
+    display: grid;
+    max-width: none;
+    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 0.85fr);
+    grid-template-areas:
+      'home-title home-sync'
+      'home-analytics pending-title'
+      'home-analytics pending-content'
+      'home-analytics sync-tip'
+      'home-analytics upload';
+    align-items: start;
+    column-gap: 36px;
+    row-gap: 18px;
+    margin: 0;
+  }
+
+  .home-screen > h1 {
+    grid-area: home-title;
+    align-self: center;
+    margin: 0;
+  }
+
+  .home-screen > .sync-action {
+    grid-area: home-sync;
+    margin: 0;
+  }
+
+  .home-screen > .analytics-section {
+    grid-area: home-analytics;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+  }
+
+  .analytics-section > .analytics-heading,
+  .analytics-section > .analytics-stats,
+  .analytics-section > .insight-card,
+  .analytics-section > .zones-chart-card {
+    grid-column: 1 / -1;
+  }
+
+  .analytics-section > .chart-card {
+    min-width: 0;
+  }
+
+  .home-screen > .section-title {
+    grid-area: pending-title;
+    align-self: end;
+    margin: 0;
+  }
+
+  .home-screen > .pending-list,
+  .home-screen > .state-message,
+  .home-screen > .empty-state {
+    grid-area: pending-content;
+    width: 100%;
+  }
+
+  .home-screen > .sync-tip {
+    grid-area: sync-tip;
+    margin: 0;
+  }
+
+  .home-screen > .file-upload {
+    grid-area: upload;
+  }
+
+  .history-screen {
+    display: grid;
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-areas:
+      'history-title history-title'
+      'calendar day-heading'
+      'calendar day-content';
+    align-items: start;
+    gap: 0 36px;
+    margin: 0;
+  }
+
+  .history-screen > h1 {
+    grid-area: history-title;
+  }
+
+  .history-screen > .calendar-panel {
+    grid-area: calendar;
+    width: 100%;
+    margin: 0;
+  }
+
+  .history-screen > .selected-day-heading {
+    grid-area: day-heading;
+    align-self: center;
+    min-height: 84px;
+  }
+
+  .history-screen > .history-list,
+  .history-screen > .state-message,
+  .history-screen > .empty-state {
+    grid-area: day-content;
+    width: 100%;
+  }
+
+  .detail-screen {
+    display: grid;
+    max-width: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'detail-back detail-back'
+      'detail-eyebrow detail-eyebrow'
+      'detail-title detail-title'
+      'detail-subtitle detail-subtitle'
+      'detail-score detail-comment'
+      'detail-breakdown detail-breakdown'
+      'detail-metrics detail-metrics'
+      'detail-zones detail-heart-rate'
+      'detail-warning detail-warning'
+      'detail-notes detail-notes';
+    align-items: center;
+    gap: 0 36px;
+    margin: 0;
+  }
+
+  .detail-screen > .back-link {
+    grid-area: detail-back;
+  }
+
+  .detail-screen > .eyebrow {
+    grid-area: detail-eyebrow;
+  }
+
+  .detail-screen > h1 {
+    grid-area: detail-title;
+  }
+
+  .detail-screen > .screen-subtitle {
+    grid-area: detail-subtitle;
+  }
+
+  .detail-screen > .score-block {
+    grid-area: detail-score;
+  }
+
+  .detail-screen > .detail-comment {
+    grid-area: detail-comment;
+  }
+
+  .detail-screen > .breakdown-card {
+    grid-area: detail-breakdown;
+    width: 100%;
+  }
+
+  .detail-screen > .detail-metrics {
+    grid-area: detail-metrics;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .detail-screen > .zones-section {
+    grid-area: detail-zones;
+  }
+
+  .detail-screen > .hr-chart-panel {
+    grid-area: detail-heart-rate;
+    width: 100%;
+  }
+
+  .detail-screen > .distance-warning {
+    grid-area: detail-warning;
+  }
+
+  .detail-screen > .session-notes {
+    grid-area: detail-notes;
+  }
+
+  .complete-screen {
+    max-width: 1040px;
+    margin: 0 auto;
+  }
+
+  .evaluation-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 36px;
+  }
+
+  .evaluation-form > .notes-section,
+  .evaluation-form > .evaluation-preview,
+  .evaluation-form > .complete-submit {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 420px) {
   .app-shell {
     width: min(100% - 32px, 780px);
