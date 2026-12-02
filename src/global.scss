@@ -1,0 +1,123 @@
+/*
+ * App Global CSS
+ * ----------------------------------------------------------------------------
+ * Put style rules here that you want to apply globally. These styles are for
+ * the entire app and not just one component. Additionally, this file can be
+ * used as an entry point to import other CSS/Sass files to be included in the
+ * output CSS.
+ * For more information on global stylesheets, visit the documentation:
+ * https://ionicframework.com/docs/layout/global-stylesheets
+ */
+
+@use './app/home/home.page';
+
+/* Core CSS required for Ionic components to work properly */
+@import '@ionic/angular/css/core.css';
+
+/* Basic CSS for apps built with Ionic */
+@import '@ionic/angular/css/normalize.css';
+@import '@ionic/angular/css/structure.css';
+@import '@ionic/angular/css/typography.css';
+@import '@ionic/angular/css/display.css';
+
+/* Optional CSS utils that can be commented out */
+@import '@ionic/angular/css/padding.css';
+@import '@ionic/angular/css/float-elements.css';
+@import '@ionic/angular/css/text-alignment.css';
+@import '@ionic/angular/css/text-transformation.css';
+@import '@ionic/angular/css/flex-utils.css';
+
+/**
+ * Ionic Dark Mode
+ * -----------------------------------------------------
+ * For more info, please see:
+ * https://ionicframework.com/docs/theming/dark-mode
+ */
+
+/* @import "@ionic/angular/css/palettes/dark.always.css"; */
+/* @import "@ionic/angular/css/palettes/dark.class.css"; */
+@import '@ionic/angular/css/palettes/dark.system.css';
+
+@font-face {
+  font-family: 'Barlow';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/fonts/barlow-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/assets/fonts/barlow-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/assets/fonts/barlow-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/assets/fonts/barlow-condensed-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/assets/fonts/barlow-condensed-latin-700-normal.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: dark;
+  --app-bg: #0e1411;
+  --app-surface: #18211c;
+  --app-border: #2a362f;
+  --app-text: #f2f5f0;
+  --app-muted: #9daba2;
+  --app-accent: #c6f432;
+  --app-warning: #ffb454;
+  --app-zone-below: #6f7d74;
+  --app-zone1: #d8ded9;
+  --app-zone2: #4da3ff;
+  --app-zone3: #3ccb7f;
+  --app-zone4: #ff8a3d;
+  --app-zone5: #ff5a5a;
+
+  --ion-background-color: var(--app-bg);
+  --ion-background-color-rgb: 14, 20, 17;
+  --ion-text-color: var(--app-text);
+  --ion-text-color-rgb: 242, 245, 240;
+
+  --ion-color-primary: #c6f432;
+  --ion-color-primary-rgb: 198, 244, 50;
+  --ion-color-primary-contrast: #0e1411;
+  --ion-color-primary-contrast-rgb: 14, 20, 17;
+  --ion-color-primary-shade: #aeca2c;
+  --ion-color-primary-tint: #ccf64a;
+
+  --ion-color-warning: #ffb454;
+  --ion-color-warning-rgb: 255, 180, 84;
+  --ion-color-warning-contrast: #0e1411;
+  --ion-color-warning-contrast-rgb: 14, 20, 17;
+  --ion-color-warning-shade: #e09e4a;
+  --ion-color-warning-tint: #ffbc65;
+}
+
+html,
+body,
+ion-app {
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family: 'Barlow', sans-serif;
+}

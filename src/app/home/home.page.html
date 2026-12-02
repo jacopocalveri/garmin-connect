@@ -1,0 +1,446 @@
+<ion-content class="dashboard-content">
+  <main class="app-shell" [class.auth-shell]="!user()">
+    @if (!authReady()) {
+    <div class="state-message">
+      <ion-spinner name="crescent"></ion-spinner>
+      <p>Caricamento…</p>
+    </div>
+    } @else if (!isSupabaseConfigured) {
+    <section class="auth-panel">
+      <h1>Allenamenti</h1>
+      <p class="message error-message">
+        Supabase non è configurato. Imposta URL e chiave pubblica nell’ambiente dell’app.
+      </p>
+    </section>
+    } @else if (!user()) {
+    <section class="auth-panel">
+      <h1>Allenamenti</h1>
+      @if (errorMessage()) {
+      <ion-note class="message error-message">{{ errorMessage() }}</ion-note>
+      } @if (noticeMessage()) {
+      <ion-note class="message success-message">{{ noticeMessage() }}</ion-note>
+      }
+
+      <form class="auth-form" (ngSubmit)="authenticate()">
+        <ion-item class="auth-field" lines="none">
+          <ion-input
+            label="Email"
+            labelPlacement="stacked"
+            type="email"
+            name="email"
+            autocomplete="email"
+            [(ngModel)]="email"
+            required
+          ></ion-input>
+        </ion-item>
+        <ion-item class="auth-field" lines="none">
+          <ion-input
+            label="Password"
+            labelPlacement="stacked"
+            type="password"
+            name="password"
+            autocomplete="current-password"
+            [(ngModel)]="password"
+            required
+          ></ion-input>
+        </ion-item>
+        <ion-button class="primary-action" expand="block" type="submit" [disabled]="operation() !== null">
+          @if (operation() === 'auth') {
+          <ion-spinner name="crescent"></ion-spinner>
+          } @else { {{ isSignUp ? 'Crea account' : 'Accedi' }} }
+        </ion-button>
+      </form>
+
+      <button class="auth-switch" type="button" (click)="isSignUp = !isSignUp">
+        {{ isSignUp ? 'Hai già un account? Accedi' : 'Crea un account' }}
+      </button>
+    </section>
+    } @else {
+    <div class="account-toolbar">
+      <span>CALCIO CIRQA</span>
+      <ion-button class="logout-button" fill="clear" (click)="signOut()" [disabled]="operation() !== null">
+        Esci
+      </ion-button>
+    </div>
+
+    @if (errorMessage()) {
+    <div class="message error-message">{{ errorMessage() }}</div>
+    } @if (noticeMessage()) {
+    <div class="message success-message">{{ noticeMessage() }}</div>
+    } @if (syncFailures().length > 0) {
+    <div class="sync-failures">
+      <strong>Attività non importate</strong>
+      @for (failure of syncFailures(); track $index) {
+      <p>{{ failure.activityId }}: {{ failure.reason }}</p>
+      }
+    </div>
+    } @if (editingSessionId()) { @if (activeSession(); as session) {
+    <section class="screen-page complete-screen">
+      <button class="back-link" type="button" (click)="cancelEvaluation()">‹ <span>Indietro</span></button>
+      <h1>Com’è andata?</h1>
+      <p class="screen-subtitle">
+        Calcio · {{ formatCompactDate(session.started_at) }}, {{ formatTime(session.started_at) }} · {{
+        formatDuration(session.metrics.duration_s) }}
+      </p>
+
+      <form class="evaluation-form" (ngSubmit)="saveEvaluation(session)">
+        <fieldset class="option-section">
+          <legend>Obiettivo</legend>
+          <div class="goal-options">
+            @for (goal of goals; track goal) {
+            <button
+              type="button"
+              class="goal-option"
+              [class.selected]="goalDraft() === goal"
+              [attr.aria-pressed]="goalDraft() === goal"
+              (click)="setGoal(goal)"
+            >
+              {{ goalLabel(goal) }}
+            </button>
+            }
+          </div>
+        </fieldset>
+
+        <fieldset class="option-section">
+          <legend>Fatica percepita: {{ rpeDraft() ?? '—' }} su 10</legend>
+          <div class="rpe-grid">
+            @for (rpe of rpeOptions; track rpe) {
+            <button
+              type="button"
+              class="rpe-option"
+              [class.selected]="rpeDraft() === rpe"
+              [attr.aria-pressed]="rpeDraft() === rpe"
+              [attr.aria-label]="'Fatica percepita ' + rpe + ' su 10'"
+              (click)="setRpe(rpe)"
+            >
+              {{ rpe }}
+            </button>
+            }
+          </div>
+        </fieldset>
+
+        <div class="notes-section">
+          <label for="session-notes">Note (facoltative)</label>
+          <ion-textarea
+            id="session-notes"
+            class="notes-input"
+            autoGrow="true"
+            maxlength="2000"
+            rows="4"
+            [value]="notesDraft()"
+            (ionInput)="setNotes($event.detail.value)"
+          ></ion-textarea>
+        </div>
+
+        @if (evaluationPreview(); as preview) {
+        <div class="evaluation-preview">
+          <span>VOTO STIMATO</span>
+          <strong>{{ preview.score === null ? '—' : preview.score }}<small> / 10</small></strong>
+          <p>{{ preview.comment }}</p>
+          @for (warning of preview.warnings; track warning) {
+          <ion-note color="warning">{{ warning }}</ion-note>
+          }
+        </div>
+        }
+
+        <ion-button
+          class="primary-action complete-submit"
+          expand="block"
+          type="submit"
+          [disabled]="operation() !== null || !goalDraft() || rpeDraft() === null"
+        >
+          @if (operation() === 'save') {
+          <ion-spinner name="crescent"></ion-spinner>
+          } @else { Calcola voto }
+        </ion-button>
+      </form>
+    </section>
+    } } @else if (detailsSessionId()) { @if (activeSession(); as session) {
+    <section class="screen-page detail-screen">
+      <button class="back-link" type="button" (click)="closeDetails()">‹ <span>Indietro</span></button>
+      <p class="eyebrow">STORICO</p>
+      <h1>Calcio · {{ formatCompactDate(session.started_at) }}</h1>
+      <p class="screen-subtitle">{{ formatTime(session.started_at) }} · Obiettivo {{ goalLabel(session.goal) }}</p>
+
+      <div class="score-block">
+        <strong>{{ session.evaluation?.score ?? '—' }}</strong>
+        <span>su 10</span>
+      </div>
+      <p class="detail-comment">
+        {{ session.evaluation?.comment ?? 'Completa la valutazione per visualizzare il voto della seduta.' }}
+      </p>
+
+      @if (session.evaluation) {
+      <section class="breakdown-card">
+        <h2>Come è calcolato</h2>
+        <div class="breakdown-row" [class.weakest]="isWeakestCriterion(session, 'te_aerobic')">
+          <span>Training effect aerobico {{ formatNumber(session.metrics.te_aerobic, 1) }}</span>
+          <strong>{{ formatNumber(breakdownMetric(session, 'te_aerobic', 'points'), 1) }}</strong>
+        </div>
+        <div class="breakdown-row" [class.weakest]="isWeakestCriterion(session, 'zones2_and_3_percent')">
+          <span>Tempo in zona 2–3: {{ formatNumber(breakdownMetric(session, 'zones2_and_3_percent', 'value')) }}%</span>
+          <strong>{{ formatNumber(breakdownMetric(session, 'zones2_and_3_percent', 'points'), 1) }}</strong>
+        </div>
+        <div class="breakdown-row" [class.weakest]="isWeakestCriterion(session, 'below_zone2_percent')">
+          <span
+            >Tempo sotto la zona 2: {{ formatNumber(breakdownMetric(session, 'below_zone2_percent', 'value')) }}%</span
+          >
+          <strong>{{ formatNumber(breakdownMetric(session, 'below_zone2_percent', 'points'), 1) }}</strong>
+        </div>
+      </section>
+      }
+
+      <section class="detail-metrics" aria-label="Metriche della seduta">
+        <article class="detail-metric">
+          <strong>{{ formatDuration(session.metrics.duration_s) }}</strong><span>Durata</span>
+        </article>
+        <article class="detail-metric">
+          <strong>{{ formatNumber(session.metrics.hr_avg) }} / {{ formatNumber(session.metrics.hr_max) }}</strong>
+          <span>FC media / max</span>
+        </article>
+        <article class="detail-metric">
+          <strong>{{ formatNumber(session.metrics.load) }}</strong><span>Carico</span>
+        </article>
+        <article class="detail-metric">
+          <strong>{{ formatNumber(session.evaluation?.session_rpe_load ?? null) }}</strong>
+          <span>Carico percepito</span>
+        </article>
+        <article class="detail-metric">
+          <strong>
+            {{ formatNumber(session.metrics.te_aerobic, 1) }} / {{ formatNumber(session.metrics.te_anaerobic, 1) }}
+          </strong>
+          <span>TE aerobico / anaerobico</span>
+        </article>
+        <article class="detail-metric">
+          <strong>{{ formatNumber(session.metrics.calories_total) }}</strong><span>Calorie</span>
+        </article>
+      </section>
+
+      <section class="zones-section">
+        <h2>Zone cardiache</h2>
+        <div class="zone-row">
+          <span>Sotto Z1</span>
+          <div class="zone-track">
+            <span
+              class="zone-fill zone-below"
+              [style.width.%]="zoneWidth(session, session.metrics.below_zone1_s)"
+            ></span>
+          </div>
+          <strong>{{ formatDuration(session.metrics.below_zone1_s) }}</strong>
+        </div>
+        <div class="zone-row">
+          <span>Zona 1</span>
+          <div class="zone-track">
+            <span class="zone-fill zone1" [style.width.%]="zoneWidth(session, session.metrics.zone1_s)"></span>
+          </div>
+          <strong>{{ formatDuration(session.metrics.zone1_s) }}</strong>
+        </div>
+        <div class="zone-row">
+          <span>Zona 2</span>
+          <div class="zone-track">
+            <span class="zone-fill zone2" [style.width.%]="zoneWidth(session, session.metrics.zone2_s)"></span>
+          </div>
+          <strong>{{ formatDuration(session.metrics.zone2_s) }}</strong>
+        </div>
+        <div class="zone-row">
+          <span>Zona 3</span>
+          <div class="zone-track">
+            <span class="zone-fill zone3" [style.width.%]="zoneWidth(session, session.metrics.zone3_s)"></span>
+          </div>
+          <strong>{{ formatDuration(session.metrics.zone3_s) }}</strong>
+        </div>
+        <div class="zone-row">
+          <span>Zona 4</span>
+          <div class="zone-track">
+            <span class="zone-fill zone4" [style.width.%]="zoneWidth(session, session.metrics.zone4_s)"></span>
+          </div>
+          <strong>{{ formatDuration(session.metrics.zone4_s) }}</strong>
+        </div>
+        <div class="zone-row">
+          <span>Zona 5</span>
+          <div class="zone-track">
+            <span class="zone-fill zone5" [style.width.%]="zoneWidth(session, session.metrics.zone5_s)"></span>
+          </div>
+          <strong>{{ formatDuration(session.metrics.zone5_s) }}</strong>
+        </div>
+      </section>
+
+      <p class="distance-warning">
+        Distanza {{ formatNumber(session.metrics.distance_km, 2) }} km e velocità max {{
+        formatNumber(session.metrics.speed_max_kmh, 1) }} km/h: non affidabili senza GPS, escluse dal voto.
+      </p>
+      @if (session.notes) {
+      <p class="session-notes">“{{ session.notes }}”</p>
+      }
+    </section>
+    } } @else if (selectedTab() === 'pending') {
+    <section class="screen-page home-screen">
+      <h1>Allenamenti</h1>
+      <ion-button
+        class="primary-action sync-action"
+        expand="block"
+        (click)="syncGarmin()"
+        [disabled]="operation() !== null"
+      >
+        @if (operation() === 'sync') {
+        <ion-spinner name="crescent"></ion-spinner><span>Sincronizzo…</span>
+        } @else { Sincronizza }
+      </ion-button>
+
+      <h2 class="section-title">Da completare</h2>
+      @if (loadingSessions()) {
+      <div class="state-message">
+        <ion-spinner name="crescent"></ion-spinner>
+        <p>Caricamento sedute…</p>
+      </div>
+      } @else if (visibleSessions().length === 0) {
+      <div class="empty-state">
+        <p>Nessun allenamento in attesa. Sincronizza Garmin o carica un file FIT.</p>
+      </div>
+      } @else {
+      <div class="pending-list">
+        @for (session of visibleSessions(); track session.id) {
+        <ion-card class="pending-card">
+          <ion-card-content>
+            <button class="pending-card-main" type="button" (click)="openEvaluation(session)">
+              <strong
+                >Calcio · {{ formatCompactDate(session.started_at) }}, {{ formatTime(session.started_at) }}</strong
+              >
+              <span>
+                {{ formatDuration(session.metrics.duration_s) }} · FC media {{ formatNumber(session.metrics.hr_avg) }} ·
+                carico {{ formatNumber(session.metrics.load) }}
+              </span>
+              <b>Aggiungi obiettivo e fatica</b>
+            </button>
+            <button class="card-detail-link" type="button" (click)="toggleDetails(session.id)">
+              Metriche complete
+            </button>
+          </ion-card-content>
+        </ion-card>
+        }
+      </div>
+      }
+
+      <p class="sync-tip">Non vedi un allenamento? Apri prima Garmin Connect sul telefono, poi sincronizza.</p>
+      <label class="file-upload" [class.disabled]="operation() !== null">
+        <span>Carica un file .fit</span>
+        <input
+          type="file"
+          accept=".fit,.zip,application/zip,application/octet-stream"
+          [disabled]="operation() !== null"
+          (change)="onFileSelected($event)"
+        />
+      </label>
+    </section>
+    } @else {
+    <section class="screen-page history-screen">
+      <h1>Storico</h1>
+      <div class="calendar-panel">
+        <div class="calendar-heading">
+          <div>
+            <p class="eyebrow">IL TUO DIARIO</p>
+            <h2>{{ calendarMonthLabel() }}</h2>
+          </div>
+          <div class="calendar-navigation">
+            <button type="button" aria-label="Mese precedente" (click)="changeCalendarMonth(-1)">‹</button>
+            <button type="button" class="calendar-today-button" (click)="goToCurrentMonth()">Oggi</button>
+            <button type="button" aria-label="Mese successivo" (click)="changeCalendarMonth(1)">›</button>
+          </div>
+        </div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>Lun</span><span>Mar</span><span>Mer</span><span>Gio</span><span>Ven</span><span>Sab</span
+          ><span>Dom</span>
+        </div>
+        <div class="calendar-grid">
+          @for (day of calendarDays(); track day.key) {
+          <button
+            type="button"
+            class="calendar-day"
+            [class.outside-month]="!day.inCurrentMonth"
+            [class.selected]="day.isSelected"
+            [class.today]="day.isToday"
+            [class.has-activity]="day.activityCount > 0"
+            [attr.aria-label]="calendarDayLabel(day)"
+            [attr.aria-pressed]="day.isSelected"
+            (click)="selectCalendarDay(day.key)"
+          >
+            <span class="calendar-day-number">{{ day.number }}</span>
+            @if (day.activityCount > 0) {
+            <span class="calendar-day-count">{{ day.activityCount }}</span>
+            }
+            <span class="calendar-day-indicator" aria-hidden="true"></span>
+          </button>
+          }
+        </div>
+      </div>
+
+      <div class="selected-day-heading">
+        <div>
+          <p class="eyebrow">ATTIVITÀ DEL GIORNO</p>
+          <h2>{{ selectedCalendarDateLabel() }}</h2>
+        </div>
+        <span>{{ selectedDaySessions().length }} {{ selectedDaySessions().length === 1 ? 'seduta' : 'sedute' }}</span>
+      </div>
+
+      @if (loadingSessions()) {
+      <div class="state-message">
+        <ion-spinner name="crescent"></ion-spinner>
+        <p>Caricamento sedute…</p>
+      </div>
+      } @else if (historyCount() === 0) {
+      <div class="empty-state">
+        <p>Nessun allenamento. Sincronizza dalla Home.</p>
+      </div>
+      } @else if (selectedDaySessions().length === 0) {
+      <div class="empty-state">
+        <p>Nessuna seduta in questo giorno. Seleziona un’altra data nel calendario.</p>
+      </div>
+      } @else {
+      <div class="history-list">
+        @for (session of selectedDaySessions(); track session.id) {
+        <button class="history-row" type="button" (click)="toggleDetails(session.id)">
+          <strong class="history-score">{{ session.evaluation?.score ?? '—' }}</strong>
+          <span class="history-row-copy">
+            <b>Calcio · {{ formatCompactDate(session.started_at) }}</b>
+            <span>{{ goalLabel(session.goal) }}</span>
+            <span>
+              {{ formatDuration(session.metrics.duration_s) }} · carico {{ formatNumber(session.metrics.load) }} ·
+              fatica {{ session.rpe ?? '—' }}
+            </span>
+          </span>
+          <span class="row-arrow" aria-hidden="true">›</span>
+        </button>
+        }
+      </div>
+      }
+    </section>
+    } }
+  </main>
+</ion-content>
+
+@if (user() && !editingSessionId() && !detailsSessionId()) {
+<ion-footer class="app-tab-footer">
+  <nav class="bottom-tabs" aria-label="Navigazione principale">
+    <button
+      type="button"
+      [class.active]="selectedTab() === 'pending'"
+      [attr.aria-current]="selectedTab() === 'pending' ? 'page' : null"
+      (click)="setTab('pending')"
+    >
+      Home @if (pendingCount() > 0) {
+      <span class="tab-count">{{ pendingCount() }}</span>
+      }
+    </button>
+    <button
+      type="button"
+      [class.active]="selectedTab() === 'history'"
+      [attr.aria-current]="selectedTab() === 'history' ? 'page' : null"
+      (click)="setTab('history')"
+    >
+      Storico @if (historyCount() > 0) {
+      <span class="tab-count">{{ historyCount() }}</span>
+      }
+    </button>
+  </nav>
+</ion-footer>
+}

@@ -1,0 +1,14 @@
+{
+  "imports": {
+    "@garmin/fitsdk": "npm:@garmin/fitsdk@21.208.0",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.120.0",
+    "fflate": "npm:fflate@0.8.3"
+  },
+  "compilerOptions": {
+    "lib": ["deno.ns", "dom", "dom.iterable", "esnext"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "noPropertyAccessFromIndexSignature": true,
+    "strict": true
+  }
+}
