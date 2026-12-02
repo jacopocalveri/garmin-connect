@@ -165,7 +165,6 @@ export class HomePage implements OnDestroy {
 
   email = '';
   password = '';
-  isSignUp = false;
 
   private readonly supabase = inject(SupabaseService);
   private readonly client: SupabaseService['client'];
@@ -204,16 +203,8 @@ export class HomePage implements OnDestroy {
 
     this.operation.set('auth');
     try {
-      if (this.isSignUp) {
-        const { data, error } = await this.client.auth.signUp({ email, password: this.password });
-        if (error) throw new Error(error.message);
-        if (!data.session) {
-          this.noticeMessage.set('Account creato. Completa la verifica email e poi accedi.');
-        }
-      } else {
-        const { error } = await this.client.auth.signInWithPassword({ email, password: this.password });
-        if (error) throw new Error(error.message);
-      }
+      const { error } = await this.client.auth.signInWithPassword({ email, password: this.password });
+      if (error) throw new Error(error.message);
     } catch (error) {
       this.errorMessage.set(this.messageFor(error, 'Accesso non riuscito.'));
     } finally {
